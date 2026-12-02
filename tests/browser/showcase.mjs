@@ -9,7 +9,7 @@ const server=spawn(process.execPath,[path.join(root,'node_modules/vite/bin/vite.
 const browser=await chromium.launch({headless:true});
 const report=[];
 try{
- for(let i=0;i<45;i++){try{if((await fetch('http://127.0.0.1:4174/showcase.html')).ok)break;}catch{} await new Promise(r=>setTimeout(r,400));}
+ for(let i=0;i<45;i++){try{if((await fetch('http://127.0.0.1:4174/showcase.html')).ok)break;}catch{/* preview not ready */} await new Promise(r=>setTimeout(r,400));}
  for(const width of [320,390,768,1024,1280,1440,1920]){
   const page=await browser.newPage({viewport:{width,height:900}});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
