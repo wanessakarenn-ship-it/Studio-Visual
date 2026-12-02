@@ -25,6 +25,8 @@ jobs:
         run: |
           cp tests/browser/*.mjs "$RUNNER_TEMP/studio-e2e/"
           node "$RUNNER_TEMP/studio-e2e/acceptance.mjs" "$GITHUB_WORKSPACE"
+      - name: Validate showcase design and capture seven viewports
+        run: node "$RUNNER_TEMP/studio-e2e/showcase.mjs" "$GITHUB_WORKSPACE"
       - name: Verify archive with independent unzip
         run: |
           unzip -t artifacts/browser/landing-page.zip
