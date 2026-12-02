@@ -1,0 +1,2 @@
+# Preview UX v2
+Increment: original SVG navigation, collapsible sidebar and persisted theme preference, module search with Ctrl/Cmd+K and Escape, direct editor links, content/search deep links, return to workspace and legacy route. Illustrative metrics remain explicitly labeled. No API calls, secrets, production authentication or Google Cloud. Verify build and browser navigation before merge. Dependency audit remains separate; Vercel reported five findings on 0b0fb6b. No claim of remediation.
