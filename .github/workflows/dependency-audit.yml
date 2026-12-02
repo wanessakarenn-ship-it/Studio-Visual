@@ -1,0 +1,45 @@
+name: Dependency security audit
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Capture full and runtime dependency audit
+        run: |
+          mkdir -p artifacts/security
+          set +e
+          npm audit --json > artifacts/security/npm-audit-all.json
+          full_status=$?
+          npm audit --omit=dev --json > artifacts/security/npm-audit-runtime.json
+          runtime_status=$?
+          set -e
+          printf 'full=%s\nruntime=%s\n' "$full_status" "$runtime_status" > artifacts/security/exit-status.txt
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          for (const scope of ['all','runtime']) {
+            const report=JSON.parse(fs.readFileSync('artifacts/security/npm-audit-'+scope+'.json','utf8'));
+            if(report.error || !report.metadata?.vulnerabilities) throw Error('Audit unavailable: '+scope);
+            console.log(scope,JSON.stringify(report.metadata.vulnerabilities));
+            for(const [name,v] of Object.entries(report.vulnerabilities??{})) console.log(scope,name,v.severity,JSON.stringify(v.fixAvailable));
+          }
+          JS
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-security
+          path: artifacts/security/
+      - name: Enforce high severity gate
+        run: npm audit --audit-level=high

@@ -1,0 +1,38 @@
+name: Dependency migration candidate
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.head_ref == 'chore/dependency-security'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate candidate lockfile
+        run: |
+          mkdir -p artifacts/migration
+          npm pkg set dependencies.zod=4.6.7 devDependencies.vitest=5.1.2
+          npm install --package-lock-only --ignore-scripts
+          npm audit fix --package-lock-only --ignore-scripts || true
+          cp package.json package-lock.json artifacts/migration/
+      - name: Verify candidate
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
+      - name: Audit candidate
+        if: always()
+        run: |
+          npm audit --json > artifacts/migration/audit.json || true
+          npm audit --omit=dev --json > artifacts/migration/audit-runtime.json || true
+          npm audit --audit-level=high
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: migration-candidate
+          path: artifacts/migration/
