@@ -3,12 +3,6 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [
-    {
-      "source": "/",
-      "destination": "/showcase.html"
-    }
-  ],
   "headers": [
     {
       "source": "/(.*)",
