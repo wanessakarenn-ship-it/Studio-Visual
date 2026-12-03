@@ -1,5 +1,6 @@
 import os
 from uuid import UUID
+from app.auth import verify_session
 from fastapi import FastAPI, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
@@ -12,7 +13,16 @@ def database():
         raise HTTPException(503, "Database unavailable")
     return create_engine(url, pool_pre_ping=True)
 
-def principal(x_local_user: UUID | None = Header(default=None)):
+def principal(x_local_user: UUID | None = Header(default=None), authorization: str | None = Header(default=None)):
+    if authorization:
+        try:
+            scheme, token = authorization.split(' ', 1)
+            if scheme.lower() != 'bearer':
+                raise ValueError('Invalid scheme')
+            return verify_session(token)
+        except (ValueError, TypeError, KeyError):
+            raise HTTPException(401, 'Invalid or expired session')
+
     # Explicitly isolated development adapter; never enabled by default.
     if os.environ.get("APP_ENV") != "local-test" or os.environ.get("ENABLE_TEST_AUTH") != "1":
         raise HTTPException(401, "Identity provider not configured")
@@ -73,7 +83,7 @@ def get_article(organization_id: UUID, article_id: UUID, context=Depends(tenant_
         left join lateral (
             select id,payload from content_revisions
             where organization_id=i.organization_id and content_id=i.id
-            order by created_at desc,id desc limit 1
+            order by revision_no desc limit 1
         ) r on true
         where i.organization_id=:org and i.id=:item
     """), {"org":organization_id,"item":article_id}).mappings().one_or_none()
@@ -87,5 +97,32 @@ def article_revisions(organization_id: UUID, article_id: UUID, context=Depends(t
     params = {"org":organization_id,"item":article_id}
     if session.execute(text("select id from content_items where organization_id=:org and id=:item"),params).scalar_one_or_none() is None:
         raise HTTPException(404,"Article not found")
-    rows = session.execute(text("select id,payload,created_at from content_revisions where organization_id=:org and content_id=:item order by created_at desc,id desc limit 200"),params).mappings()
+    rows = session.execute(text("select id,payload,created_at from content_revisions where organization_id=:org and content_id=:item order by revision_no desc limit 200"),params).mappings()
     return [dict(row) for row in rows]
+
+class RevisionInput(BaseModel):
+    expected_revision_id: UUID
+    article: ArticleInput
+
+@app.post("/organizations/{organization_id}/articles/{article_id}/revisions",status_code=201)
+def revise_article(organization_id: UUID, article_id: UUID, request: RevisionInput, context=Depends(tenant_session)):
+    session, role = context
+    if role not in ("owner","admin","editor"):
+        raise HTTPException(403,"Write access denied")
+    from sqlalchemy.exc import IntegrityError
+    import json
+    params = {"org":organization_id,"item":article_id}
+    try:
+        with session.begin_nested():
+            item = session.execute(text("select id from content_items where organization_id=:org and id=:item for update"),params).scalar_one_or_none()
+            if item is None:
+                raise HTTPException(404,"Article not found")
+            latest = session.execute(text("select id from content_revisions where organization_id=:org and content_id=:item order by revision_no desc limit 1"),params).scalar_one_or_none()
+            if latest != request.expected_revision_id:
+                raise HTTPException(409,"Revision conflict")
+            a = request.article
+            session.execute(text("update content_items set title=:title,slug=:slug,status='draft' where organization_id=:org and id=:item"),{**params,"title":a.title,"slug":a.slug})
+            revision = session.execute(text("insert into content_revisions (organization_id,content_id,payload) values (:org,:item,cast(:payload as jsonb)) returning id"),{**params,"payload":json.dumps(a.model_dump())}).scalar_one()
+        return {"id":article_id,"revision_id":revision}
+    except IntegrityError as exc:
+        raise HTTPException(409,"Content conflict") from exc
