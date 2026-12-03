@@ -1,0 +1,5 @@
+import {describe,it,expect} from 'vitest';
+import {newArticle} from './index';
+import {EditorialMetadataSchema,checkpoint,restoreRevision,scheduledArticles,aioChecklist} from './editorial';
+const id='b5100800-0000-4000-8000-000000000001',rev='b5100800-0000-4000-8000-000000000002',backup='b5100800-0000-4000-8000-000000000003',now='2026-12-03T12:00:00.000Z';
+describe('editorial workflow',()=>{it('validates calendar dates',()=>{expect(EditorialMetadataSchema.safeParse({category:'Tech',tags:[],scheduledDate:'2026-02-30'}).success).toBe(false);});it('preserves prior state when restoring',()=>{const a=newArticle(id),s=checkpoint({},a,rev,now);const r=restoreRevision(s,{...a,title:'Changed'},rev,backup,now);expect(r.article.title).toBe(a.title);expect(r.article.status).toBe('draft');expect(r.store[id].revisions[0].article.title).toBe('Changed');});it('filters calendar month',()=>{const a=newArticle(id);expect(scheduledArticles([a],{[id]:{metadata:{category:'',tags:[],scheduledDate:'2026-12-03'},revisions:[]}},'2026-12')).toEqual([a]);});it('does not claim AIO visibility from empty article',()=>expect(aioChecklist(newArticle(id)).every(c=>!c.passed)).toBe(true));});

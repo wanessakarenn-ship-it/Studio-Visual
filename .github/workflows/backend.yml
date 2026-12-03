@@ -39,6 +39,8 @@ jobs:
               c.exec_driver_sql("GRANT USAGE ON SCHEMA public TO studio_app")
               c.exec_driver_sql("GRANT SELECT ON organization_members TO studio_app")
               c.exec_driver_sql("GRANT SELECT, INSERT ON content_items, content_revisions TO studio_app")
+              c.exec_driver_sql("GRANT UPDATE(title,slug,status) ON content_items TO studio_app")
+              c.exec_driver_sql("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO studio_app")
           PY
       - run: python -m pytest -q
       - run: alembic downgrade base
